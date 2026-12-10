@@ -1,4 +1,4 @@
-adam
+```html
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -3077,4 +3077,43 @@ adam
           });
         }
 
-        if (
+        if ($("toggleLockChatSwitch")) {
+          $("toggleLockChatSwitch").addEventListener("change", (e) => {
+            if (!isAdminOrCreator()) return;
+            state.room.lockedForMembers = !!e.target.checked;
+            appendSystemMessage(
+              state.room.lockedForMembers
+                ? "قام المشرف بقفل الدردشة (الإرسال للمشرفين فقط)"
+                : "قام المشرف بفتح الدردشة للجميع"
+            );
+            pushSnapshot();
+            renderAll();
+          });
+        }
+
+        if ($("toggleApproveMembersSwitch")) {
+          $("toggleApproveMembersSwitch").addEventListener("change", (e) => {
+            if (!isAdminOrCreator()) return;
+            state.room.requireApproval = !!e.target.checked;
+            appendSystemMessage(
+              state.room.requireApproval
+                ? "تم تفعيل الموافقة المسبقة على الأعضاء الجدد"
+                : "تم إيقاف الموافقة المسبقة على الأعضاء الجدد"
+            );
+            pushSnapshot();
+            renderAdminModal();
+          });
+        }
+      }
+
+      /* Always boot directly on "الشاشة الأولى" */
+      loadSavedProfile();
+      renderAvatarSelector();
+      renderEmojiGrids();
+      renderRecentRooms();
+      bindAllEvents();
+    })();
+  </script>
+</body>
+</html>
+```
