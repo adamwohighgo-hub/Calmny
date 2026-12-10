@@ -1,0 +1,962 @@
+```html
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>واتساب ويب - مجموعات ومكالمات فورية</title>
+    <!-- استدعاء خط تجوال العربي ليتناسب مع واجهة واتساب العربية -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome للأيقونات -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- PeerJS للربط المباشر P2P (رسائل، فويس، ومكالمات صوت/فيديو حقيقية بدون قاعدة بيانات) -->
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    
+    <script>
+// ... existing code ... -->
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-green-300 animate-ping"></span>
+                        <span class="font-bold">غرفة المكالمة الجماعية نشطة الآن!</span>
+                    </div>
+                    <button onclick="startCallRoom('video')" class="bg-white text-wa-teal px-3 py-1 rounded-full font-bold hover:bg-gray-100 transition">
+                        انضمام الآن
+                    </button>
+                </div>
+
+                <!-- شريط الرسالة المثبتة (Pinned Message) -->
+                <div id="pinned-message-banner" class="hidden bg-white/95 dark:bg-[#1f2c34] border-b border-wa-borderLight dark:border-wa-borderDark px-4 py-2 text-xs flex items-center justify-between shadow-sm z-10">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <i class="fas fa-thumbtack text-wa-teal dark:text-wa-green flex-shrink-0"></i>
+                        <div class="truncate">
+                            <span class="font-bold text-wa-teal dark:text-wa-green ml-1">رسالة مثبتة:</span>
+                            <span id="pinned-message-text" class="text-gray-600 dark:text-gray-300"></span>
+                        </div>
+                    </div>
+                    <button id="unpin-message-btn" onclick="unpinMessage()" class="text-gray-400 hover:text-red-500 px-2" title="إلغاء التثبيت">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+
+                <!-- منطقة عرض الرسائل -->
+                <div id="messages-area" class="flex-1 overflow-y-auto p-4 md:px-10 space-y-2 chat-bg-light dark:chat-bg-dark relative">
+                    <!-- يتم تعبئة الرسائل هنا -->
+                </div>
+
+                <!-- لوحة الإيموجي المنبثقة -->
+                <div id="emoji-picker-panel" class="hidden bg-wa-panelLight dark:bg-wa-panelDark border-t border-wa-borderLight dark:border-wa-borderDark p-3 h-48 overflow-y-auto">
+                    <div class="grid grid-cols-8 sm:grid-cols-12 gap-2 text-2xl text-center" id="emoji-grid">
+                        <!-- يتم تعبئتها عبر JS -->
+                    </div>
+                </div>
+
+                <!-- شريط الإدخال السفلي أو شريط "المشرفون فقط" -->
+                <div id="chat-footer" class="bg-wa-panelLight dark:bg-wa-panelDark px-3 py-2.5 flex items-center gap-2 border-t border-wa-borderLight dark:border-wa-borderDark flex-shrink-0">
+                    
+                    <!-- رسالة قفل الدردشة للأعضاء العاديين -->
+                    <div id="admins-only-notice" class="hidden w-full py-2 text-center text-xs text-gray-500 dark:text-gray-400 bg-white/60 dark:bg-black/20 rounded-lg">
+                        <i class="fas fa-lock ml-1 text-wa-teal"></i>
+                        أرسل <span class="font-bold">المشرفون فقط</span> رسائل إلى هذه المجموعة.
+                    </div>
+
+                    <!-- أدوات الإدخال الطبيعية -->
+                    <div id="normal-input-controls" class="w-full flex items-center gap-2">
+                        <button onclick="toggleEmojiPicker()" class="p-2 text-gray-500 dark:text-gray-400 hover:text-wa-teal text-xl transition" title="إيموجي">
+                            <i class="far fa-smile"></i>
+                        </button>
+
+                        <!-- حقل الكتابة -->
+                        <div id="text-input-wrapper" class="flex-1 flex items-center bg-white dark:bg-[#2a3942] rounded-xl px-3 py-2 shadow-sm">
+                            <input type="text" id="message-input" onkeypress="handleMessageKey(event)" oninput="toggleSendMicButton()" placeholder="اكتب رسالة..." class="w-full bg-transparent text-sm outline-none">
+                        </div>
+
+                        <!-- واجهة التسجيل الصوتي النشط (تظهر أثناء تسجيل الفويس) -->
+                        <div id="recording-ui" class="hidden flex-1 flex items-center justify-between bg-white dark:bg-[#2a3942] rounded-xl px-4 py-2 shadow-sm">
+                            <div class="flex items-center gap-2 text-red-500 font-bold text-sm">
+                                <span class="w-3 h-3 rounded-full bg-red-500 recording-dot"></span>
+                                <span id="recording-timer">00:00</span>
+                                <span class="text-xs text-gray-400 font-normal">جاري تسجيل رسالة صوتية...</span>
+                            </div>
+                            <button onclick="cancelVoiceRecording()" class="text-xs text-gray-500 hover:text-red-500 font-bold px-2">
+                                إلغاء
+                            </button>
+                        </div>
+
+                        <!-- زر الإرسال أو الميكروفون -->
+                        <button id="send-btn" onclick="sendTextMessage()" class="hidden w-11 h-11 rounded-full bg-wa-teal hover:bg-wa-tealDark text-white flex items-center justify-center shadow transition flex-shrink-0">
+                            <i class="fas fa-paper-plane"></i>
+                        </button>
+
+                        <button id="mic-btn" onclick="toggleVoiceRecording()" class="w-11 h-11 rounded-full bg-wa-teal hover:bg-wa-tealDark text-white flex items-center justify-center shadow transition flex-shrink-0" title="تسجيل رسالة صوتية">
+                            <i id="mic-icon" class="fas fa-microphone"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= القائمة الجانبية اليمنى (معلومات المجموعة وإعدادات المشرف) ================= -->
+        <div id="group-info-drawer" class="hidden w-full md:w-[380px] bg-wa-panelLight dark:bg-[#111b21] border-r border-wa-borderLight dark:border-wa-borderDark flex flex-col h-full z-30 absolute md:relative inset-0">
+            
+            <!-- هيدر معلومات المجموعة -->
+            <div class="h-16 px-4 bg-wa-panelLight dark:bg-wa-panelDark flex items-center gap-4 border-b border-wa-borderLight dark:border-wa-borderDark flex-shrink-0">
+                <button onclick="toggleGroupInfoDrawer()" class="p-2 text-gray-600 dark:text-gray-300 hover:bg-black/5 rounded-full">
+                    <i class="fas fa-times"></i>
+                </button>
+                <h3 class="font-bold text-base">معلومات المجموعة</h3>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-4 space-y-4">
+                
+                <!-- بطاقة اسم ووصف المجموعة -->
+                <div class="bg-white dark:bg-wa-panelDark rounded-xl p-5 text-center shadow-sm">
+                    <div id="info-group-avatar" class="w-20 h-20 rounded-full bg-wa-teal text-white flex items-center justify-center text-4xl mx-auto mb-3 shadow-md">👥</div>
+                    
+                    <div class="flex items-center justify-center gap-2 mb-1">
+                        <h2 id="info-group-name" class="text-xl font-bold">اسم المجموعة</h2>
+                        <button id="edit-group-btn" onclick="openEditGroupModal()" class="text-gray-400 hover:text-wa-teal text-sm p-1" title="تعديل معلومات المجموعة">
+                            <i class="fas fa-pen"></i>
+                        </button>
+                    </div>
+                    
+                    <p id="info-group-desc" class="text-xs text-gray-500 dark:text-gray-400 mb-3">وصف المجموعة يظهر هنا</p>
+                    
+                    <!-- صندوق رمز الغرفة للنسخ والمشاركة -->
+                    <div class="bg-wa-panelLight dark:bg-[#2a3942] rounded-lg p-3 flex items-center justify-between">
+                        <div class="text-right">
+                            <div class="text-[11px] text-gray-500 dark:text-gray-400">رمز الدخول للغرفة</div>
+                            <div id="info-room-code" class="font-mono font-extrabold text-base text-wa-teal dark:text-wa-green tracking-wider">ABC123</div>
+                        </div>
+                        <div class="flex gap-1">
+                            <button onclick="copyRoomCode()" class="px-3 py-1.5 bg-wa-teal text-white rounded-lg text-xs font-bold hover:bg-wa-tealDark transition">
+                                <i class="fas fa-copy ml-1"></i> نسخ
+                            </button>
+                            <button id="reset-code-btn" onclick="resetRoomCode()" class="hidden px-2.5 py-1.5 bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 rounded-lg text-xs hover:bg-gray-300 transition" title="إعادة تعيين الرمز">
+                                <i class="fas fa-sync-alt"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- قسم صلاحيات المشرف (إعدادات المجموعة مثل واتساب تماماً) -->
+                <div id="admin-settings-section" class="bg-white dark:bg-wa-panelDark rounded-xl p-4 shadow-sm space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h4 class="text-xs font-bold text-wa-teal dark:text-wa-green flex items-center gap-1.5">
+                            <i class="fas fa-shield-alt"></i> إعدادات مشرف المجموعة
+                        </h4>
+                        <span id="admin-badge-status" class="text-[10px] bg-wa-green/20 text-wa-teal dark:text-wa-green px-2 py-0.5 rounded font-bold">أنت مشرف</span>
+                    </div>
+
+                    <!-- خيار 1: إرسال الرسائل للمشرفين فقط -->
+                    <label class="flex items-center justify-between cursor-pointer py-2 border-b border-gray-100 dark:border-gray-700">
+                        <div>
+                            <div class="text-sm font-bold">إرسال الرسائل</div>
+                            <div class="text-[11px] text-gray-500">المشرفون فقط يمكنهم إرسال الرسائل</div>
+                        </div>
+                        <input type="checkbox" id="toggle-admins-only-msg" onchange="updateGroupSetting('onlyAdminsMessage', this.checked)" class="w-5 h-5 accent-wa-teal rounded cursor-pointer">
+                    </label>
+
+                    <!-- خيار 2: تعديل معلومات المجموعة للمشرفين فقط -->
+                    <label class="flex items-center justify-between cursor-pointer py-2">
+                        <div>
+                            <div class="text-sm font-bold">تعديل معلومات المجموعة</div>
+                            <div class="text-[11px] text-gray-500">المشرفون فقط يمكنهم تغيير الاسم والوصف</div>
+                        </div>
+                        <input type="checkbox" id="toggle-admins-only-info" onchange="updateGroupSetting('onlyAdminsEditInfo', this.checked)" class="w-5 h-5 accent-wa-teal rounded cursor-pointer">
+                    </label>
+                </div>
+
+                <!-- قائمة الأعضاء وإدارتهم -->
+                <div class="bg-white dark:bg-wa-panelDark rounded-xl p-4 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 class="text-xs font-bold text-gray-500 dark:text-gray-400">
+                            المشاركون (<span id="info-members-count">0</span>)
+                        </h4>
+                        <button onclick="simulateBotJoin()" class="text-[11px] text-wa-teal dark:text-wa-green hover:underline font-bold">
+                            + إضافة عضو تجريبي
+                        </button>
+                    </div>
+                    <div id="info-members-list" class="space-y-3">
+                        <!-- يتم تعبئة الأعضاء هنا مع خيارات الترقية والطرد للمشرف -->
+                    </div>
+                </div>
+
+                <!-- الخروج أو حذف المجموعة -->
+                <div class="bg-white dark:bg-wa-panelDark rounded-xl p-2 shadow-sm space-y-1">
+                    <button onclick="leaveCurrentGroup()" class="w-full py-2.5 px-3 text-right text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg text-sm font-bold flex items-center gap-3 transition">
+                        <i class="fas fa-sign-out-alt"></i> الخروج من المجموعة
+                    </button>
+                    <button id="delete-group-btn" onclick="deleteCurrentGroup()" class="hidden w-full py-2.5 px-3 text-right text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg text-sm font-bold flex items-center gap-3 transition">
+                        <i class="fas fa-trash-alt"></i> حذف المجموعة نهائياً (للمنشئ)
+                    </button>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= نافذة إنشاء مجموعة جديدة ================= -->
+    <div id="create-group-modal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-white dark:bg-wa-panelDark rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-wa-teal dark:text-wa-green">إنشاء مجموعة جديدة</h3>
+                <button onclick="closeModal('create-group-modal')" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times"></i></button>
+            </div>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold mb-1">أيقونة المجموعة</label>
+                    <div class="flex gap-2 justify-center" id="group-icon-picker">
+                        <button type="button" data-icon="👥" class="g-icon-opt text-2xl p-2 rounded-xl bg-wa-teal/20 ring-2 ring-wa-teal">👥</button>
+                        <button type="button" data-icon="🔥" class="g-icon-opt text-2xl p-2 rounded-xl bg-gray-100 dark:bg-[#2a3942]">🔥</button>
+                        <button type="button" data-icon="🎮" class="g-icon-opt text-2xl p-2 rounded-xl bg-gray-100 dark:bg-[#2a3942]">🎮</button>
+                        <button type="button" data-icon="📚" class="g-icon-opt text-2xl p-2 rounded-xl bg-gray-100 dark:bg-[#2a3942]">📚</button>
+                        <button type="button" data-icon="💼" class="g-icon-opt text-2xl p-2 rounded-xl bg-gray-100 dark:bg-[#2a3942]">💼</button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold mb-1">اسم المجموعة *</label>
+                    <input type="text" id="new-group-name" placeholder="مثال: شلة الأصدقاء" class="w-full px-3.5 py-2.5 rounded-xl bg-gray-100 dark:bg-[#2a3942] outline-none focus:ring-2 focus:ring-wa-teal text-sm">
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-xs font-bold">رمز الغرفة المخصص *</label>
+                        <button type="button" onclick="fillRandomRoomCode('new-group-code')" class="text-[11px] text-wa-teal dark:text-wa-green hover:underline font-bold">
+                            <i class="fas fa-dice ml-0.5"></i> توليد رمز عشوائي
+                        </button>
+                    </div>
+                    <input type="text" id="new-group-code" maxlength="10" oninput="validateNewCodeInput()" placeholder="اكتب رمزاً فريداً (مثال: KING99)" class="w-full px-3.5 py-2.5 rounded-xl bg-gray-100 dark:bg-[#2a3942] outline-none focus:ring-2 focus:ring-wa-teal text-sm font-mono uppercase tracking-wider text-center font-bold">
+                    <p id="code-availability-msg" class="text-[11px] mt-1 font-bold hidden"></p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold mb-1">وصف المجموعة (اختياري)</label>
+                    <input type="text" id="new-group-desc" placeholder="اكتب وصفاً مختصراً لأهداف المجموعة..." class="w-full px-3.5 py-2.5 rounded-xl bg-gray-100 dark:bg-[#2a3942] outline-none focus:ring-2 focus:ring-wa-teal text-sm">
+                </div>
+
+                <div class="bg-wa-teal/10 p-3 rounded-xl text-xs text-wa-teal dark:text-wa-green">
+                    <i class="fas fa-crown ml-1"></i> بصفتك منشئ المجموعة، ستحصل تلقائياً على <b>صلاحيات المشرف الكاملة</b> ولا يمكن لأي غرفة أخرى استخدام نفس الرمز.
+                </div>
+
+                <button onclick="createNewGroup()" class="w-full py-3 bg-wa-teal hover:bg-wa-tealDark text-white font-bold rounded-xl shadow transition">
+                    إنشاء المجموعة بالرمز المختار
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= نافذة الدخول برمز الغرفة ================= -->
+    <div id="join-group-modal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-white dark:bg-wa-panelDark rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-wa-teal dark:text-wa-green">الدخول برمز الغرفة</h3>
+                <button onclick="closeModal('join-group-modal')" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times"></i></button>
+            </div>
+            
+            <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">
+                أدخل رمز الغرفة المكون من 6 أحرف أو أرقام للانضمام الفوري للمجموعة والمكالمات.
+            </p>
+
+            <input type="text" id="join-code-input" maxlength="8" placeholder="مثال: VIP777" class="w-full px-4 py-3 text-center font-mono text-xl font-bold uppercase tracking-widest rounded-xl bg-gray-100 dark:bg-[#2a3942] outline-none focus:ring-2 focus:ring-wa-teal mb-4">
+
+            <button onclick="joinGroupByCode()" class="w-full py-3 bg-wa-teal hover:bg-wa-tealDark text-white font-bold rounded-xl shadow transition">
+                انضمام للغرفة الآن
+            </button>
+        </div>
+    </div>
+
+    <!-- ================= نافذة تعديل معلومات المجموعة ================= -->
+    <div id="edit-group-modal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-white dark:bg-wa-panelDark rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold">تعديل معلومات المجموعة</h3>
+                <button onclick="closeModal('edit-group-modal')" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold mb-1">اسم المجموعة</label>
+                    <input type="text" id="edit-group-name-input" class="w-full px-3.5 py-2.5 rounded-xl bg-gray-100 dark:bg-[#2a3942] outline-none text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold mb-1">وصف المجموعة</label>
+                    <input type="text" id="edit-group-desc-input" class="w-full px-3.5 py-2.5 rounded-xl bg-gray-100 dark:bg-[#2a3942] outline-none text-sm">
+                </div>
+                <button onclick="saveGroupInfoChanges()" class="w-full py-2.5 bg-wa-teal text-white font-bold rounded-xl">حفظ التعديلات</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= نافذة تغيير رمز الغرفة (للمشرف) ================= -->
+    <div id="change-code-modal" class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-white dark:bg-wa-panelDark rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-wa-teal dark:text-wa-green">تغيير رمز الغرفة</h3>
+                <button onclick="closeModal('change-code-modal')" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times"></i></button>
+            </div>
+            <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">
+                اختر رمزاً جديداً فريداً للغرفة (غير مستخدم في أي مجموعة أخرى):
+            </p>
+            <div class="flex justify-end mb-1">
+                <button type="button" onclick="fillRandomRoomCode('custom-reset-code-input')" class="text-[11px] text-wa-teal dark:text-wa-green hover:underline font-bold">
+                    <i class="fas fa-dice ml-0.5"></i> توليد رمز عشوائي
+                </button>
+            </div>
+            <input type="text" id="custom-reset-code-input" maxlength="10" placeholder="الرمز الجديد..." class="w-full px-4 py-3 text-center font-mono text-lg font-bold uppercase tracking-widest rounded-xl bg-gray-100 dark:bg-[#2a3942] outline-none focus:ring-2 focus:ring-wa-teal mb-4">
+            <button onclick="saveCustomRoomCode()" class="w-full py-2.5 bg-wa-teal hover:bg-wa-tealDark text-white font-bold rounded-xl transition">
+                اعتماد الرمز الجديد
+            </button>
+        </div>
+    </div>
+
+    <!-- ================= نافذة غرفة المكالمة الصوتية والمرئية المخصصة ================= -->
+    <div id="call-room-modal" class="fixed inset-0 z-50 bg-[#0b141a]/95 backdrop-blur-md hidden flex-col justify-between p-4 md:p-6 text-white">
+        <!-- الهيدر العلوي للمكالمة -->
+        <div class="flex items-center justify-between max-w-6xl w-full mx-auto">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-wa-teal flex items-center justify-center text-lg shadow">
+                    <i class="fas fa-phone-volume"></i>
+                </div>
+                <div>
+                    <h3 id="call-room-title" class="font-bold text-base md:text-lg">غرفة المكالمة</h3>
+                    <div class="flex items-center gap-2 text-xs text-wa-green">
+                        <span class="w-2 h-2 rounded-full bg-wa-green animate-ping"></span>
+                        <span id="call-timer" class="font-mono font-bold">00:00</span>
+                        <span class="text-gray-400">• مشفرة تماماً بين الطرفين</span>
+                    </div>
+                </div>
+            </div>
+            <button onclick="endCallRoom()" class="px-4 py-2 rounded-full bg-red-600 hover:bg-red-700 text-xs font-bold transition shadow-lg">
+                مغادرة الغرفة
+            </button>
+        </div>
+
+        <!-- شبكة المشاركين في المكالمة -->
+        <div class="flex-1 max-w-6xl w-full mx-auto my-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 overflow-y-auto items-center">
+            <!-- بطاقة المستخدم الحالي (أنا) -->
+            <div class="relative bg-[#202c33] rounded-2xl overflow-hidden aspect-video flex flex-col items-center justify-center border-2 border-wa-teal shadow-xl">
+                <video id="local-video" autoplay muted playsinline class="w-full h-full object-cover hidden"></video>
+                <div id="local-avatar-fallback" class="flex flex-col items-center justify-center">
+                    <div id="call-my-avatar" class="w-20 h-20 rounded-full bg-wa-teal/30 flex items-center justify-center text-4xl mb-2">🧑‍💻</div>
+                </div>
+                <div class="absolute bottom-3 right-3 bg-black/60 backdrop-blur-sm px-3 py-1 rounded-full text-xs font-bold flex items-center gap-2">
+                    <span id="call-my-name">أنت</span>
+                    <i id="call-mic-badge" class="fas fa-microphone text-wa-green"></i>
+                </div>
+            </div>
+
+            <!-- بقية المشاركين المتصلين -->
+            <div id="remote-participants-container" class="contents">
+                <!-- يتم تعبئتها ديناميكياً -->
+            </div>
+        </div>
+
+        <!-- أزرار التحكم السفلية في المكالمة -->
+        <div class="flex items-center justify-center gap-4 pb-2">
+            <button onclick="toggleCallMic()" class="w-14 h-14 rounded-full bg-[#202c33] hover:bg-[#2a3942] flex items-center justify-center text-xl shadow-lg transition border border-gray-700" title="كتم/تشغيل الميكروفون">
+                <i id="call-mic-icon" class="fas fa-microphone text-wa-green"></i>
+            </button>
+            <button onclick="toggleCallCamera()" class="w-14 h-14 rounded-full bg-[#202c33] hover:bg-[#2a3942] flex items-center justify-center text-xl shadow-lg transition border border-gray-700" title="فتح/إغلاق الكاميرا">
+                <i id="cam-icon" class="fas fa-video-slash text-red-400"></i>
+            </button>
+            <button onclick="endCallRoom()" class="w-16 h-14 rounded-full bg-red-600 hover:bg-red-700 flex items-center justify-center text-xl shadow-lg transition" title="إنهاء المكالمة">
+                <i class="fas fa-phone-slash"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- إشعار Toast مخصص (بديل alert) -->
+    <div id="toast-container" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col gap-2"></div>
+
+    <script>
+        /* ==========================================================================
+           إدارة الحالة والمزامنة الفورية (LocalStorage + BroadcastChannel + PeerJS P2P)
+           ========================================================================== */
+        const STORAGE_KEY = 'wa_clone_groups_v2';
+        const USER_KEY = 'wa_clone_user_v2';
+        const PEER_PREFIX = 'wa-p2p-room-host-';
+        
+        // قناة بث للتواصل الفوري بين التبويبات المفتوحة في المتصفح
+        const syncChannel = new BroadcastChannel('whatsapp_realtime_sync');
+
+        let currentUser = null;
+        let groups = [];
+        let activeGroupId = null;
+        let selectedAvatar = '🧑‍💻';
+        let selectedGroupIcon = '👥';
+
+        // متغيرات شبكة P2P للربط الحقيقي بين الأجهزة بدون قاعدة بيانات
+        let hostPeers = {};       // عندما يكون المستخدم هو منشئ الغرفة (المضيف)
+        let clientPeers = {};     // عندما ينضم المستخدم لغرفة أنشأها شخص آخر
+        let hostConnections = {}; // اتصالات الأعضاء بالمضيف
+
+        // متغيرات التسجيل الصوتي
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let isRecording = false;
+        let recordingSeconds = 0;
+        let recordingInterval = null;
+
+        // متغيرات المكالمات
+        let localStream = null;
+        let activeMediaCalls = [];
+        let isCamOn = false;
+        let isMicOn = true;
+        let callTimerInterval = null;
+        let callSeconds = 0;
+
+        // قائمة الإيموجي الشائعة
+        const EMOJIS = [
+            '😀','😂','🤣','😍','🥰','😎','🤩','🥳','😭','😡','👍','👎','❤️','🔥','✨','🎉',
+            '🙏','👏','🤝','💪','👑','💯','✅','❌','🚀','💡','📌','🎙️','📞','💬','👋','🤔'
+        ];
+
+        /* ==========================================================================
+           التهيئة عند تحميل الصفحة
+           ========================================================================== */
+        window.onload = function() {
+            initTheme();
+            initEmojiGrid();
+            setupAvatarPickers();
+            loadAppData();
+
+            // الاستماع لأي تحديثات من تبويبات أخرى في الوقت الفعلي
+            syncChannel.onmessage = (event) => {
+                if (event.data && event.data.type === 'SYNC_GROUPS') {
+                    groups = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+                    renderGroupsList();
+                    if (activeGroupId) {
+                        renderActiveChat();
+                        renderGroupInfoDrawer();
+                    }
+                }
+            };
+        };
+
+        // تحميل بيانات المستخدم والمجموعات
+        function loadAppData() {
+            const savedUser = localStorage.getItem(USER_KEY);
+            const savedGroups = localStorage.getItem(STORAGE_KEY);
+
+            if (savedGroups) {
+                groups = JSON.parse(savedGroups);
+            } else {
+                groups = [];
+            }
+
+            if (!savedUser) {
+                document.getElementById('login-modal').classList.remove('hidden');
+            } else {
+                currentUser = JSON.parse(savedUser);
+                updateUserHeaderUI();
+                
+                if (groups.length === 0) {
+                    createDemoGroup();
+                }
+                initNetworkConnections();
+                renderGroupsList();
+            }
+        }
+
+        // تهيئة اتصالات P2P لجميع المجموعات المحفوظة
+        function initNetworkConnections() {
+            if (typeof Peer === 'undefined') return;
+            groups.forEach(g => {
+                if (g.creatorId === currentUser.id) {
+                    startHostingRoomP2P(g);
+                } else {
+                    connectToRoomHostP2P(g.code);
+                }
+            });
+        }
+
+        // تشغيل استضافة P2P للغرفة (منشئ الغرفة يعمل كخادم مصغر للأعضاء)
+        function startHostingRoomP2P(group) {
+            if (typeof Peer === 'undefined') return;
+            const peerId = PEER_PREFIX + group.code.toUpperCase();
+            if (hostPeers[peerId]) return;
+
+            try {
+                const peer = new Peer(peerId);
+                hostPeers[peerId] = peer;
+                hostConnections[group.code] = [];
+
+                peer.on('connection', (conn) => {
+                    hostConnections[group.code].push(conn);
+
+                    conn.on('data', (payload) => {
+                        const targetGroup = groups.find(g => g.code.toUpperCase() === group.code.toUpperCase());
+                        if (!targetGroup) return;
+
+                        if (payload.type === 'REQUEST_JOIN') {
+                            // إضافة العضو الجديد إن لم يكن موجوداً
+                            if (!targetGroup.members.some(m => m.id === payload.user.id)) {
+                                targetGroup.members.push({
+                                    id: payload.user.id,
+                                    name: payload.user.name,
+                                    avatar: payload.user.avatar,
+                                    role: 'member'
+                                });
+                                targetGroup.messages.push({
+                                    id: 'sys_' + Date.now(),
+                                    type: 'system',
+                                    text: `انضم "${payload.user.name}" إلى المجموعة عبر رمز الغرفة`,
+                                    timestamp: getCurrentTime()
+                                });
+                            }
+                            saveAndSync(targetGroup.code);
+                            renderGroupsList();
+                            if (activeGroupId === targetGroup.id) renderActiveChat();
+                        } else if (payload.type === 'SYNC_STATE') {
+                            // استقبال تحديث (رسالة، تفاعل، تعديل صلاحيات) من أحد الأعضاء/المشرفين
+                            const idx = groups.findIndex(g => g.id === payload.group.id);
+                            if (idx !== -1) {
+                                groups[idx] = payload.group;
+                                saveAndSync(targetGroup.code);
+                                renderGroupsList();
+                                if (activeGroupId === targetGroup.id) {
+                                    renderActiveChat();
+                                    renderGroupInfoDrawer();
+                                }
+                            }
+                        }
+                    });
+
+                    conn.on('close', () => {
+                        hostConnections[group.code] = (hostConnections[group.code] || []).filter(c => c !== conn);
+                    });
+                });
+
+                // استقبال مكالمات الصوت والفيديو الواردة
+                peer.on('call', (call) => {
+                    handleIncomingMediaCall(call);
+                });
+            } catch (e) {
+                console.warn('P2P Host init skipped:', e);
+            }
+        }
+
+        // الاتصال بمضيف الغرفة عبر الشبكة عند الدخول بالرمز
+        function connectToRoomHostP2P(roomCode, onConnectedCallback = null, onErrorCallback = null) {
+            if (typeof Peer === 'undefined') {
+                if (onErrorCallback) onErrorCallback();
+                return;
+            }
+            const normalizedCode = roomCode.toUpperCase();
+            const hostPeerId = PEER_PREFIX + normalizedCode;
+
+            const clientPeer = new Peer();
+            clientPeer.on('open', () => {
+                const conn = clientPeer.connect(hostPeerId, { reliable: true });
+                let connected = false;
+
+                conn.on('open', () => {
+                    connected = true;
+                    clientPeers[normalizedCode] = { peer: clientPeer, conn: conn };
+                    conn.send({ type: 'REQUEST_JOIN', user: currentUser });
+                    if (onConnectedCallback) onConnectedCallback(conn);
+                });
+
+                conn.on('data', (payload) => {
+                    if (payload.type === 'GROUP_UPDATED' && payload.group) {
+                        const idx = groups.findIndex(g => g.id === payload.group.id);
+                        if (idx !== -1) {
+                            // التحقق إذا تم طرد المستخدم الحالي
+                            if (!payload.group.members.some(m => m.id === currentUser.id)) {
+                                groups = groups.filter(g => g.id !== payload.group.id);
+                                localStorage.setItem(STORAGE_KEY, JSON.stringify(groups));
+                                if (activeGroupId === payload.group.id) {
+                                    activeGroupId = null;
+                                    backToSidebar();
+                                }
+                                renderGroupsList();
+                                showToast('تمت إزالتك من المجموعة بواسطة المشرف');
+                                return;
+                            }
+                            groups[idx] = payload.group;
+                        } else {
+                            groups.unshift(payload.group);
+                        }
+                        localStorage.setItem(STORAGE_KEY, JSON.stringify(groups));
+                        syncChannel.postMessage({ type: 'SYNC_GROUPS' });
+                        renderGroupsList();
+                        if (activeGroupId === payload.group.id) {
+                            renderActiveChat();
+                            renderGroupInfoDrawer();
+                        }
+                    }
+                });
+
+                setTimeout(() => {
+                    if (!connected && onErrorCallback) onErrorCallback();
+                }, 4000);
+            });
+
+            clientPeer.on('call', (call) => {
+                handleIncomingMediaCall(call);
+            });
+
+            clientPeer.on('error', () => {
+                if (onErrorCallback) onErrorCallback();
+            });
+        }
+
+        // حفظ التغييرات ومزامنتها محلياً وعبر شبكة P2P لكل أعضاء الغرفة
+        function saveAndSync(specificRoomCode = null) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(groups));
+            syncChannel.postMessage({ type: 'SYNC_GROUPS' });
+
+            const targetCode = specificRoomCode || (getActiveGroup() ? getActiveGroup().code : null);
+            if (!targetCode) return;
+
+            const group = groups.find(g => g.code.toUpperCase() === targetCode.toUpperCase());
+            if (!group) return;
+
+            // إذا كنت أنا مضيف الغرفة، أرسل التحديث لجميع المتصلين
+            const conns = hostConnections[group.code] || [];
+            conns.forEach(c => {
+                if (c.open) c.send({ type: 'GROUP_UPDATED', group: group });
+            });
+
+            // إذا كنت عضواً متصلاً بالمضيف، أرسل التحديث للمضيف ليعممه على البقية
+            const clientEntry = clientPeers[group.code.toUpperCase()];
+            if (clientEntry && clientEntry.conn && clientEntry.conn.open) {
+                clientEntry.conn.send({ type: 'SYNC_STATE', group: group });
+            }
+        }
+
+        // إنشاء مجموعة تجريبية أولى ليشاهد المستخدم المزايا فوراً
+        function createDemoGroup() {
+            const demoGroup = {
+                id: 'grp_' + Date.now(),
+                code: 'VIP777',
+                name: 'مجموعة الأصدقاء (تجريبية)',
+                description: 'أهلاً بكم! جرب إرسال رسالة صوتية أو فتح غرفة مكالمة أو التحكم كمشرف.',
+                icon: '👑',
+                creatorId: currentUser.id,
+                pinnedMessage: null,
+                settings: {
+                    onlyAdminsMessage: false,
+                    onlyAdminsEditInfo: true
+                },
+                members: [
+                    { id: currentUser.id, name: currentUser.name, avatar: currentUser.avatar, role: 'admin' },
+                    { id: 'bot_1', name: 'سارة (عضو)', avatar: '👩‍🎨', role: 'member' },
+                    { id: 'bot_2', name: 'عمر (عضو)', avatar: '🚀', role: 'member' }
+                ],
+                messages: [
+                    {
+                        id: 'msg_1',
+                        type: 'system',
+                        text: `قام "${currentUser.name}" بإنشاء هذه المجموعة. رمز الدخول: VIP777`,
+                        timestamp: getCurrentTime()
+                    },
+                    {
+                        id: 'msg_2',
+                        senderId: 'bot_1',
+                        senderName: 'سارة (عضو)',
+                        type: 'text',
+                        text: 'أهلاً بك! أنت الآن مشرف المجموعة ويمكنك قفل الدردشة أو ترقية الأعضاء أو بدء مكالمة جماعية 🎉',
+                        timestamp: getCurrentTime(),
+                        reactions: ['❤️']
+                    }
+                ],
+                activeCall: false
+            };
+            groups.push(demoGroup);
+            saveAndSync(demoGroup.code);
+            startHostingRoomP2P(demoGroup);
+        }
+
+        /* ==========================================================================
+           إدارة المستخدم والملف الشخصي
+           ========================================================================== */
+// ... existing code ... -->
+            if (groups.length === 0) {
+                createDemoGroup();
+            }
+            initNetworkConnections();
+            renderGroupsList();
+            if (activeGroupId) renderActiveChat();
+        }
+// ... existing code ... -->
+            // تحديث مصفوفة المجموعات من التخزين قبل الإضافة لضمان عدم ضياع بيانات التبويبات الأخرى
+            groups = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+
+            const newGroup = {
+                id: 'grp_' + Date.now(),
+                code: rawCode,
+                name: name,
+                description: desc,
+                icon: selectedGroupIcon,
+                creatorId: currentUser.id, // منشئ الغرفة
+                pinnedMessage: null,
+                settings: {
+                    onlyAdminsMessage: false,
+                    onlyAdminsEditInfo: true
+                },
+                members: [
+                    // منشئ الغرفة يحصل تلقائياً على دور admin
+                    { id: currentUser.id, name: currentUser.name, avatar: currentUser.avatar, role: 'admin' }
+                ],
+                messages: [
+                    {
+                        id: 'sys_' + Date.now(),
+                        type: 'system',
+                        text: `أنشأ "${currentUser.name}" المجموعة. رمز الدخول للغرفة: ${rawCode}`,
+                        timestamp: getCurrentTime()
+                    }
+                ],
+                activeCall: false
+            };
+
+            groups.unshift(newGroup);
+            saveAndSync(rawCode);
+            startHostingRoomP2P(newGroup);
+            
+            document.getElementById('new-group-name').value = '';
+            document.getElementById('new-group-code').value = '';
+            document.getElementById('new-group-desc').value = '';
+            document.getElementById('code-availability-msg').classList.add('hidden');
+            closeModal('create-group-modal');
+            
+            renderGroupsList();
+            selectGroup(newGroup.id);
+            showToast(`تم إنشاء المجموعة بنجاح! الرمز: ${rawCode}`);
+        }
+
+        function joinGroupByCode() {
+            const code = document.getElementById('join-code-input').value.trim().toUpperCase();
+            if (!code) {
+                showToast('الرجاء إدخال رمز الغرفة');
+                return;
+            }
+
+            // 1. البحث أولاً في التخزين المحلي (نفس المتصفح / تبويب آخر)
+            groups = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+            const targetGroup = groups.find(g => g.code.toUpperCase() === code);
+
+            if (targetGroup) {
+                const alreadyMember = targetGroup.members.some(m => m.id === currentUser.id);
+                if (!alreadyMember) {
+                    targetGroup.members.push({
+                        id: currentUser.id,
+                        name: currentUser.name,
+                        avatar: currentUser.avatar,
+                        role: 'member'
+                    });
+                    targetGroup.messages.push({
+                        id: 'sys_' + Date.now(),
+                        type: 'system',
+                        text: `انضم "${currentUser.name}" إلى المجموعة باستخدام رمز الدعوة`,
+                        timestamp: getCurrentTime()
+                    });
+                    saveAndSync(targetGroup.code);
+                    showToast(`تم الانضمام إلى "${targetGroup.name}" بنجاح!`);
+                } else {
+                    showToast('أنت عضو بالفعل في هذه المجموعة');
+                }
+
+                document.getElementById('join-code-input').value = '';
+                closeModal('join-group-modal');
+                renderGroupsList();
+                selectGroup(targetGroup.id);
+                return;
+            }
+
+            // 2. إذا لم تكن في نفس المتصفح، نحاول الاتصال عبر شبكة P2P بصاحب الغرفة
+            showToast('جاري البحث عن الغرفة والاتصال بصاحبها...');
+            connectToRoomHostP2P(
+                code,
+                () => {
+                    document.getElementById('join-code-input').value = '';
+                    closeModal('join-group-modal');
+                    showToast('✅ تم الاتصال بالغرفة بنجاح!');
+                    setTimeout(() => {
+                        const joined = groups.find(g => g.code.toUpperCase() === code);
+                        if (joined) selectGroup(joined.id);
+                    }, 400);
+                },
+                () => {
+                    showToast('❌ رمز الغرفة غير صحيح أو صاحب الغرفة غير متصل حالياً!');
+                }
+            );
+        }
+
+        /* ==========================================================================
+           عرض قائمة المجموعات والمحادثة النشطة
+           ========================================================================== */
+// ... existing code ... -->
+            // إظهار شريط المكالمة النشطة إن وجد
+            const callBanner = document.getElementById('active-call-banner');
+            if (group.activeCall) callBanner.classList.remove('hidden');
+            else callBanner.classList.add('hidden');
+
+            // التحقق من صلاحية إرسال الرسائل (هل المجموعة مقفلة على المشرفين فقط؟)
+            const amIAdmin = isUserAdmin(group, currentUser.id);
+
+            // إظهار الرسالة المثبتة إن وجدت
+            const pinBanner = document.getElementById('pinned-message-banner');
+            if (group.pinnedMessage) {
+                pinBanner.classList.remove('hidden');
+                document.getElementById('pinned-message-text').textContent = group.pinnedMessage.text;
+                document.getElementById('unpin-message-btn').classList.toggle('hidden', !amIAdmin);
+            } else {
+                pinBanner.classList.add('hidden');
+            }
+
+            const canSend = !group.settings.onlyAdminsMessage || amIAdmin;
+// ... existing code ... -->
+                            <!-- أزرار سريعة للتفاعل بالإيموجي أو الحذف للمشرف -->
+                            <div class="hidden group-hover:flex items-center gap-1 absolute -top-3 ${isMine ? 'left-2' : 'right-2'} bg-white dark:bg-[#2a3942] shadow-md rounded-full px-2 py-0.5 border border-gray-200 dark:border-gray-700 z-10">
+                                <button onclick="reactToMessage('${msg.id}', '❤️')" class="hover:scale-125 transition text-xs">❤️</button>
+                                <button onclick="reactToMessage('${msg.id}', '👍')" class="hover:scale-125 transition text-xs">👍</button>
+                                <button onclick="reactToMessage('${msg.id}', '😂')" class="hover:scale-125 transition text-xs">😂</button>
+                                ${amIAdmin ? `<button onclick="pinMessage('${msg.id}')" class="text-wa-teal dark:text-wa-green hover:scale-110 transition text-xs mr-1" title="تثبيت الرسالة في الأعلى"><i class="fas fa-thumbtack"></i></button>` : ''}
+                                ${(isMine || amIAdmin) ? `<button onclick="deleteMessage('${msg.id}')" class="text-red-500 hover:scale-110 transition text-xs mr-1" title="حذف الرسالة"><i class="fas fa-trash"></i></button>` : ''}
+                            </div>
+                        </div>
+                        ${reactionsHTML}
+                    </div>
+                `;
+            }).join('');
+
+            msgArea.scrollTop = msgArea.scrollHeight;
+        }
+// ... existing code ... -->
+        function deleteMessage(msgId) {
+            const group = getActiveGroup();
+            if (!group) return;
+            group.messages = group.messages.filter(m => m.id !== msgId);
+            if (group.pinnedMessage && group.pinnedMessage.id === msgId) {
+                group.pinnedMessage = null;
+            }
+            saveAndSync();
+            renderActiveChat();
+            renderGroupsList();
+            showToast('تم حذف الرسالة');
+        }
+
+        function pinMessage(msgId) {
+            const group = getActiveGroup();
+            if (!group || !isUserAdmin(group, currentUser.id)) return;
+            const msg = group.messages.find(m => m.id === msgId);
+            if (!msg) return;
+
+            group.pinnedMessage = {
+                id: msg.id,
+                text: msg.type === 'voice' ? `🎤 رسالة صوتية من ${msg.senderName}` : `${msg.senderName}: ${msg.text}`
+            };
+            group.messages.push({
+                id: 'sys_' + Date.now(),
+                type: 'system',
+                text: `قام المشرف "${currentUser.name}" بتثبيت رسالة في أعلى المحادثة.`,
+                timestamp: getCurrentTime()
+            });
+            saveAndSync();
+            renderActiveChat();
+            showToast('تم تثبيت الرسالة بنجاح');
+        }
+
+        function unpinMessage() {
+            const group = getActiveGroup();
+            if (!group || !isUserAdmin(group, currentUser.id)) return;
+            group.pinnedMessage = null;
+            saveAndSync();
+            renderActiveChat();
+            showToast('تم إلغاء تثبيت الرسالة');
+        }
+
+        // ================= ميزة الرسائل الصوتية (Voice Notes) =================
+// ... existing code ... -->
+            // تشغيل الكاميرا والميكروفون الحقيقيين عبر WebRTC MediaDevices
+            isCamOn = (mode === 'video');
+            isMicOn = true;
+            await initLocalMediaStream();
+
+            // ربط الصوت والفيديو مع الأعضاء المتصلين عبر P2P
+            initiateP2PMediaCalls(group);
+        }
+
+        function initiateP2PMediaCalls(group) {
+            if (!localStream) return;
+            const normalizedCode = group.code.toUpperCase();
+
+            // إذا كنت عضواً، اتصل بمضيف الغرفة
+            const clientEntry = clientPeers[normalizedCode];
+            if (clientEntry && clientEntry.peer) {
+                const call = clientEntry.peer.call(PEER_PREFIX + normalizedCode, localStream);
+                if (call) setupRemoteStreamHandler(call, 'مضيف الغرفة');
+            }
+
+            // إذا كنت مضيفاً، اتصل بالأعضاء المتصلين
+            const conns = hostConnections[group.code] || [];
+            const hostPeer = hostPeers[PEER_PREFIX + normalizedCode];
+            if (hostPeer) {
+                conns.forEach(c => {
+                    if (c.peer) {
+                        const call = hostPeer.call(c.peer, localStream);
+                        if (call) setupRemoteStreamHandler(call, 'مشارك');
+                    }
+                });
+            }
+        }
+
+        function handleIncomingMediaCall(call) {
+            if (localStream) {
+                call.answer(localStream);
+            } else {
+                navigator.mediaDevices.getUserMedia({ video: false, audio: true })
+                    .then(stream => {
+                        localStream = stream;
+                        call.answer(stream);
+                    })
+                    .catch(() => call.answer());
+            }
+            setupRemoteStreamHandler(call, 'متصل');
+        }
+
+        function setupRemoteStreamHandler(call, label) {
+            activeMediaCalls.push(call);
+            call.on('stream', (remoteStream) => {
+                const remoteContainer = document.getElementById('remote-participants-container');
+                const videoBoxId = 'remote-box-' + call.peer;
+                if (document.getElementById(videoBoxId)) return;
+
+                const box = document.createElement('div');
+                box.id = videoBoxId;
+                box.className = 'relative bg-[#202c33] rounded-2xl overflow-hidden aspect-video flex flex-col items-center justify-center border-2 border-wa-green shadow-lg';
+                
+                const vid = document.createElement('video');
+                vid.autoplay = true;
+                vid.playsInline = true;
+                vid.srcObject = remoteStream;
+                vid.className = 'w-full h-full object-cover';
+
+                const badge = document.createElement('div');
+                badge.className = 'absolute bottom-3 right-3 bg-black/60 px-3 py-1 rounded-full text-xs font-bold text-wa-green';
+                badge.textContent = `${label} (مباشر)`;
+
+                box.appendChild(vid);
+                box.appendChild(badge);
+                remoteContainer.prepend(box);
+            });
+        }
+
+        async function initLocalMediaStream() {
+// ... existing code ... -->
+        function endCallRoom() {
+            clearInterval(callTimerInterval);
+            activeMediaCalls.forEach(c => c.close());
+            activeMediaCalls = [];
+
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+                localStream = null;
+            }
+// ... existing code ... -->
+```
